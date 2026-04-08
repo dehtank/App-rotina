@@ -1,0 +1,910 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#08080f">
+<title>TREINO</title>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@400;600;700;800;900&family=Nunito:wght@300;400;600;700&family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet">
+<style>
+*{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent;}
+html,body{height:100%;background:#08080f;color:#eeeef5;font-family:'Nunito',sans-serif;overflow:hidden;}
+input,textarea{font-family:'Nunito',sans-serif;}
+input[type=number]::-webkit-inner-spin-button{-webkit-appearance:none;}
+::-webkit-scrollbar{display:none;}
+@keyframes spin{to{transform:rotate(360deg)}}
+@keyframes fadeUp{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js"></script>
+<script>
+const {useState,useEffect,useRef,useCallback,useMemo}=React;
+const h=React.createElement;
+
+// ─── PALETTE ──────────────────────────────────────────────────────────────
+const C={
+  bg:'#08080f',sur:'#10101c',card:'#161625',brd:'rgba(255,255,255,0.07)',
+  acc:'#ff4d6d',blue:'#4f8ef7',grn:'#2dd4a0',gold:'#f5c842',purp:'#a855f7',
+  txt:'#eeeef5',mut:'#5a5a7a',
+};
+
+// ─── STORAGE ──────────────────────────────────────────────────────────────
+const KEY='treino_v4';
+function loadData(){try{const s=localStorage.getItem(KEY);return s?JSON.parse(s):null;}catch{return null;}}
+function saveData(d){try{localStorage.setItem(KEY,JSON.stringify(d));}catch{}}
+const initData=()=>({water:{},sleep:{},weight:[],workouts:[],runs:[],startDate:new Date().toISOString().slice(0,10),phaseStartDate:new Date().toISOString().slice(0,10),workoutStyle:'push_pull_legs'});
+
+// ─── HELPERS ──────────────────────────────────────────────────────────────
+const DAYS=['Dom','Seg','Ter','Qua','Qui','Sex','Sáb'];
+const MESES=['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'];
+const todayKey=()=>new Date().toISOString().slice(0,10);
+const dow=()=>new Date().getDay();
+const fmtDate=s=>{const d=new Date(s+' ');return`${d.getDate()} ${MESES[d.getMonth()]}`;};
+
+// ─── EXERCISE GIF MAP ─────────────────────────────────────────────────────
+// Using free GIFs from muscles.wiki (no API key needed, open CDN)
+// Format: https://muscles.wiki/[exercise-slug].gif
+// Fallback to imgur-hosted exercise GIFs
+const GIF_MAP = {
+  // Pernas
+  'Agachamento Livre':       'https://muscles.wiki/squat.gif',
+  'Leg Press 45°':           'https://muscles.wiki/leg-press.gif',
+  'Afundo (Lunges)':         'https://muscles.wiki/lunge.gif',
+  'Mesa Flexora':            'https://muscles.wiki/lying-leg-curl.gif',
+  'Elevação de Quadril':     'https://muscles.wiki/barbell-hip-thrust.gif',
+  'Prancha Abdominal':       'https://muscles.wiki/plank.gif',
+  'Crunch Bicicleta':        'https://muscles.wiki/bicycle-crunch.gif',
+  'Agachamento Búlgaro':     'https://muscles.wiki/bulgarian-split-squat.gif',
+  'Stiff (Terra Romeno)':    'https://muscles.wiki/romanian-deadlift.gif',
+  'Cadeira Extensora':       'https://muscles.wiki/leg-extension.gif',
+  'Panturrilha em Pé':       'https://muscles.wiki/calf-raise.gif',
+  'Prancha Lateral':         'https://muscles.wiki/side-plank.gif',
+  'Avanço com Passada':      'https://muscles.wiki/walking-lunge.gif',
+  'Leg Press (unilateral)':  'https://muscles.wiki/leg-press.gif',
+  'Stiff com Halteres':      'https://muscles.wiki/romanian-deadlift.gif',
+  'Agachamento Frontal':     'https://muscles.wiki/front-squat.gif',
+  // Push
+  'Supino c/ Halteres':      'https://muscles.wiki/dumbbell-bench-press.gif',
+  'Supino Inclinado':        'https://muscles.wiki/incline-dumbbell-press.gif',
+  'Desenvolvimento c/ Halteres': 'https://muscles.wiki/dumbbell-shoulder-press.gif',
+  'Crucifixo na Polia':      'https://muscles.wiki/cable-crossover.gif',
+  'Elevação Lateral':        'https://muscles.wiki/lateral-raise.gif',
+  'Tríceps Polia':           'https://muscles.wiki/tricep-pushdown.gif',
+  'Tríceps Testa':           'https://muscles.wiki/skull-crusher.gif',
+  'Supino c/ Barra':         'https://muscles.wiki/barbell-bench-press.gif',
+  'Crucifixo Halteres':      'https://muscles.wiki/dumbbell-fly.gif',
+  'Desenvolvimento Arnold':  'https://muscles.wiki/arnold-press.gif',
+  'Elevação Frontal':        'https://muscles.wiki/front-raise.gif',
+  'Paralelas (Tríceps)':     'https://muscles.wiki/tricep-dip.gif',
+  'Pullover c/ Haltere':     'https://muscles.wiki/dumbbell-pullover.gif',
+  'Supino Fechado':          'https://muscles.wiki/close-grip-bench-press.gif',
+  'Desenvolvimento Militar': 'https://muscles.wiki/overhead-press.gif',
+  'Elevação Lateral Cabo':   'https://muscles.wiki/lateral-raise.gif',
+  'Supino 45° c/ Barra':     'https://muscles.wiki/incline-barbell-press.gif',
+  'Elevação Posterior':      'https://muscles.wiki/rear-delt-fly.gif',
+  // Pull
+  'Puxada Frontal':          'https://muscles.wiki/lat-pulldown.gif',
+  'Remada Curvada c/ Barra': 'https://muscles.wiki/barbell-row.gif',
+  'Remada Unilateral':       'https://muscles.wiki/one-arm-dumbbell-row.gif',
+  'Puxada Supinada':         'https://muscles.wiki/lat-pulldown.gif',
+  'Remada Sentado (Cabo)':   'https://muscles.wiki/seated-cable-row.gif',
+  'Rosca Direta':            'https://muscles.wiki/dumbbell-curl.gif',
+  'Face Pull':               'https://muscles.wiki/face-pull.gif',
+  'Levantamento Terra':      'https://muscles.wiki/deadlift.gif',
+  'Barra Fixa (ou assistida)': 'https://muscles.wiki/pull-up.gif',
+  'Remada Cavalinho':        'https://muscles.wiki/t-bar-row.gif',
+  'Puxada Aberta':           'https://muscles.wiki/lat-pulldown.gif',
+  'Rosca Concentrada':       'https://muscles.wiki/concentration-curl.gif',
+  'Martelo Alternado':       'https://muscles.wiki/hammer-curl.gif',
+  'Face Pull + Rotação':     'https://muscles.wiki/face-pull.gif',
+  'Rosca Scott':             'https://muscles.wiki/preacher-curl.gif',
+  'Remada Alta':             'https://muscles.wiki/upright-row.gif',
+  'Puxada Neutro':           'https://muscles.wiki/lat-pulldown.gif',
+  'Rosca Inclinada':         'https://muscles.wiki/incline-dumbbell-curl.gif',
+  'Face Pull 3x15':          'https://muscles.wiki/face-pull.gif',
+  'Barra Fixa Lastrada':     'https://muscles.wiki/pull-up.gif',
+  'Remada T (Barra)':        'https://muscles.wiki/t-bar-row.gif',
+};
+
+// Fallback: search on exercisedb free tier via fetch
+async function loadExerciseGif(exerciseName) {
+  // First try muscles.wiki direct URL
+  const directUrl = GIF_MAP[exerciseName];
+  if (directUrl) {
+    // Verify it loads by creating an image probe
+    return new Promise((resolve) => {
+      const img = new Image();
+      img.onload = () => resolve(directUrl);
+      img.onerror = () => {
+        // muscles.wiki failed, try ExerciseDB free API (no key needed for basic search)
+        fetchFromExerciseDB(exerciseName).then(resolve);
+      };
+      img.src = directUrl;
+      // Timeout after 4s
+      setTimeout(() => {
+        fetchFromExerciseDB(exerciseName).then(resolve);
+      }, 4000);
+    });
+  }
+  return fetchFromExerciseDB(exerciseName);
+}
+
+async function fetchFromExerciseDB(exerciseName) {
+  try {
+    // ExerciseDB free public API (no key for basic usage)
+    const slug = exerciseName.toLowerCase()
+      .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^a-z0-9 ]/g, '').replace(/\s+/g, ' ').trim();
+    const words = slug.split(' ').slice(0, 2).join(' ');
+    const url = `https://exercisedb.dev/api/v1/exercises/search?q=${encodeURIComponent(words)}&limit=3`;
+    const r = await fetch(url, { signal: AbortSignal.timeout(5000) });
+    if (!r.ok) throw new Error();
+    const data = await r.json();
+    const exercises = data.exercises || data;
+    if (exercises && exercises.length > 0 && exercises[0].gifUrl) {
+      return exercises[0].gifUrl;
+    }
+  } catch(e) {}
+  return null;
+}
+
+// ─── WEEK PLAN ────────────────────────────────────────────────────────────
+const PLAN={
+  0:{label:'Domingo',badge:'Descanso',col:C.gold,acts:['✅ Descanso ativo','🧘 Alongamento 30 min']},
+  1:{label:'Segunda',badge:'Alta',col:C.acc,acts:['💪 Musculação 18:15h — Dia A','🥋 Jiu Jitsu 19:45h']},
+  2:{label:'Terça',badge:'Moderada',col:C.blue,acts:['🏃 Corrida/Caminhada 30 min','🥋 Jiu Jitsu 19:45h']},
+  3:{label:'Quarta',badge:'Alta',col:C.grn,acts:['🎾 Beach Tênis 07:00h','😴 Descanso à noite']},
+  4:{label:'Quinta',badge:'Alta',col:C.acc,acts:['💪 Musculação 18:15h — Dia B','🥋 Jiu Jitsu 19:45h']},
+  5:{label:'Sexta',badge:'Mod/Alta',col:C.blue,acts:['🏃 Corrida 30 min','💪 Musculação 18:15h — Dia C']},
+  6:{label:'Sábado',badge:'Moderada',col:C.gold,acts:['🏃 Corrida 40 min (longa)','🥋 Jiu Jitsu (opcional)']},
+};
+
+// ─── EXERCISE DATABASE ────────────────────────────────────────────────────
+const EX_DB={
+  A1:[
+    {n:'Agachamento Livre',a:'Rack + Barra',s:4,r:'12–15',tip:'Desça paralelo ao chão, joelhos alinhados'},
+    {n:'Leg Press 45°',a:'Leg Press',s:3,r:'15',tip:'Pés na largura dos ombros, não trave os joelhos'},
+    {n:'Afundo (Lunges)',a:'Halteres',s:3,r:'12 cada',tip:'Tronco ereto, joelho não passa a ponta do pé'},
+    {n:'Mesa Flexora',a:'Mesa Flexora',s:3,r:'12',tip:'Controle na descida, não bata no fim'},
+    {n:'Elevação de Quadril',a:'Barra + Anilhas',s:3,r:'15',tip:'Segura 2s no topo, glúteo contraído'},
+    {n:'Prancha Abdominal',a:'Chão',s:3,r:'45s',tip:'Corpo reto, não deixe o quadril cair'},
+    {n:'Crunch Bicicleta',a:'Chão',s:3,r:'20',tip:'Cotovelo toca joelho oposto, movimento lento'},
+  ],
+  B1:[
+    {n:'Supino c/ Halteres',a:'Banco plano',s:4,r:'12',tip:'Amplitude completa, não trave o cotovelo'},
+    {n:'Supino Inclinado',a:'Banco inclinado',s:3,r:'12',tip:'Foco na parte superior do peitoral'},
+    {n:'Desenvolvimento c/ Halteres',a:'Banco ajustável',s:3,r:'12',tip:'Não incline o tronco para trás'},
+    {n:'Crucifixo na Polia',a:'Cross Cable',s:3,r:'15',tip:'Cotovelo levemente flexionado'},
+    {n:'Elevação Lateral',a:'Halteres',s:3,r:'15',tip:'Sobe até a altura do ombro'},
+    {n:'Tríceps Polia',a:'Cross Cable',s:3,r:'15',tip:'Cotovelos colados ao tronco'},
+    {n:'Tríceps Testa',a:'Banco + Haltere',s:3,r:'12',tip:'Não abra os cotovelos'},
+  ],
+  C1:[
+    {n:'Puxada Frontal',a:'Cross Cable',s:4,r:'10–12',tip:'Escápulas retraídas, puxe até o queixo'},
+    {n:'Remada Curvada c/ Barra',a:'Barra + Anilhas',s:3,r:'12',tip:'Costas neutras, puxe até o abdômen'},
+    {n:'Remada Unilateral',a:'Banco + Haltere',s:3,r:'12 cada',tip:'Não rode o quadril'},
+    {n:'Puxada Supinada',a:'Cross Cable',s:3,r:'12',tip:'Pegada supinada, foco no bíceps'},
+    {n:'Remada Sentado (Cabo)',a:'Polia baixa',s:3,r:'12',tip:'Costas eretas, abre a escápula'},
+    {n:'Rosca Direta',a:'Halteres',s:3,r:'12',tip:'Sem balanço de tronco'},
+    {n:'Face Pull',a:'Cross Cable',s:3,r:'15',tip:'Puxe até a linha dos olhos, ótimo para postura'},
+  ],
+  A2:[
+    {n:'Agachamento Búlgaro',a:'Halteres + Banco',s:4,r:'10 cada',tip:'Pé traseiro no banco, desça até a coxa paralela'},
+    {n:'Leg Press 45°',a:'Leg Press',s:4,r:'12',tip:'Tente pisada fechada — mais quadríceps'},
+    {n:'Stiff (Terra Romeno)',a:'Barra ou Halteres',s:4,r:'12',tip:'Sente o alongamento do posterior, costas neutras'},
+    {n:'Cadeira Extensora',a:'Leg Press (ext.)',s:3,r:'15',tip:'Controle na descida'},
+    {n:'Panturrilha em Pé',a:'Degrau ou chão',s:4,r:'20',tip:'Amplitude máxima, segura 1s no topo'},
+    {n:'Prancha Lateral',a:'Chão',s:3,r:'30s cada',tip:'Quadril elevado, corpo alinhado'},
+    {n:'Prancha Abdominal',a:'Chão',s:3,r:'60s',tip:'Corpo reto, respira fundo'},
+  ],
+  B2:[
+    {n:'Supino c/ Barra',a:'Rack + Barra',s:4,r:'8–10',tip:'Amplitude completa, barra toca levemente o peitoral'},
+    {n:'Crucifixo Halteres',a:'Banco plano',s:3,r:'12',tip:'Abra bem o peitoral, foco no estiramento'},
+    {n:'Desenvolvimento Arnold',a:'Halteres',s:3,r:'12',tip:'Rotacione os punhos durante o movimento'},
+    {n:'Elevação Frontal',a:'Halteres',s:3,r:'12',tip:'Alterna os braços, não balance o tronco'},
+    {n:'Elevação Lateral',a:'Halteres',s:3,r:'15',tip:'Sobe até a altura do ombro'},
+    {n:'Tríceps Polia',a:'Cross Cable',s:4,r:'12',tip:'Cotovelos fixos, extensão total'},
+    {n:'Pullover c/ Haltere',a:'Banco plano',s:3,r:'12',tip:'Peitoral e dorsais ao mesmo tempo'},
+  ],
+  C2:[
+    {n:'Levantamento Terra',a:'Barra + Anilhas',s:4,r:'8',tip:'Costas retas, empurre o chão com os pés'},
+    {n:'Barra Fixa (ou assistida)',a:'Cross Cable',s:4,r:'Máximo',tip:'Amplitude completa, escápulas retraídas no topo'},
+    {n:'Puxada Frontal',a:'Cross Cable',s:3,r:'12',tip:'Pegada aberta, foco nos dorsais'},
+    {n:'Remada Curvada c/ Barra',a:'Barra + Anilhas',s:3,r:'10',tip:'Tronco quase paralelo, puxe até o abdômen'},
+    {n:'Rosca Concentrada',a:'Haltere + Banco',s:3,r:'12 cada',tip:'Cotovelo apoiado na coxa, amplitude total'},
+    {n:'Martelo Alternado',a:'Halteres',s:3,r:'12 cada',tip:'Punho neutro, trabalha braquial'},
+    {n:'Face Pull',a:'Cross Cable',s:3,r:'15',tip:'Puxe e rotacione para fora'},
+  ],
+  A3:[
+    {n:'Agachamento Frontal',a:'Rack + Barra',s:4,r:'8',tip:'Cotovelos altos, core bem contraído'},
+    {n:'Agachamento Búlgaro',a:'Halteres + Banco',s:4,r:'10 cada',tip:'Foco na simetria entre as pernas'},
+    {n:'Avanço com Passada',a:'Halteres',s:4,r:'10 cada',tip:'Passadas longas, descida controlada'},
+    {n:'Stiff (Terra Romeno)',a:'Barra',s:4,r:'10',tip:'Pernas quase retas, sente o posterior'},
+    {n:'Leg Press (unilateral)',a:'Leg Press',s:3,r:'10 cada',tip:'Uma perna de cada vez'},
+    {n:'Panturrilha em Pé',a:'Degrau',s:4,r:'25',tip:'Amplitude máxima em cada rep'},
+    {n:'Prancha Abdominal',a:'Chão',s:3,r:'75s',tip:'Avançado: eleve um pé por 10s alternando'},
+  ],
+  B3:[
+    {n:'Supino c/ Barra',a:'Rack + Barra',s:5,r:'5',tip:'Força máxima — aquece bem antes'},
+    {n:'Supino Inclinado',a:'Banco inclinado',s:4,r:'8',tip:'Clavicular, pegada na largura dos ombros'},
+    {n:'Desenvolvimento Militar',a:'Barra',s:4,r:'8',tip:'Em pé, core contraído'},
+    {n:'Elevação Lateral Cabo',a:'Cross Cable',s:4,r:'15',tip:'Cabo pelo lado oposto, tensão constante'},
+    {n:'Crucifixo na Polia',a:'Cross Cable',s:3,r:'15',tip:'Isola o peitoral no final do movimento'},
+    {n:'Tríceps Polia',a:'Cross Cable',s:4,r:'12',tip:'Finaliza completamente a extensão'},
+    {n:'Elevação Posterior',a:'Halteres + Banco',s:3,r:'15',tip:'Tronco inclinado, deltóide posterior'},
+  ],
+  C3:[
+    {n:'Levantamento Terra',a:'Barra + Anilhas',s:5,r:'5',tip:'Força máxima — foco total na forma'},
+    {n:'Barra Fixa (ou assistida)',a:'Cross Cable',s:5,r:'Máximo',tip:'Sem balançar o corpo'},
+    {n:'Remada Curvada c/ Barra',a:'Barra + Anilhas',s:4,r:'8',tip:'Puxe até o abdômen, retraia a escápula'},
+    {n:'Puxada Frontal',a:'Cross Cable',s:3,r:'12',tip:'Pegada neutra se disponível'},
+    {n:'Rosca Scott',a:'Banco + Haltere',s:3,r:'10',tip:'Cotovelo apoiado, amplitude máxima'},
+    {n:'Martelo Alternado',a:'Halteres',s:3,r:'12 cada',tip:'Punho neutro, sem balançar'},
+    {n:'Face Pull',a:'Cross Cable',s:3,r:'15',tip:'Nunca tire da rotina — manguito rotador'},
+  ],
+};
+
+const WORKOUT_STYLES=[
+  {id:'push_pull_legs',name:'Push / Pull / Legs',desc:'Clássico. Cada músculo 2x/semana.',days:'Seg: Push · Qui: Pull · Sex: Legs',icon:'💪',color:C.acc},
+  {id:'upper_lower',name:'Upper / Lower',desc:'Superior e inferior. Ótimo para força.',days:'Seg/Qui: Upper · Ter/Sex: Lower',icon:'⚡',color:C.blue},
+  {id:'full_body',name:'Full Body Avançado',desc:'Todos os músculos por sessão.',days:'Seg / Qui / Sex — Full Body',icon:'🔥',color:C.gold},
+  {id:'hiit_strength',name:'HIIT + Força',desc:'Força + circuito cardio. Máximo emagrecimento.',days:'Alternando força e HIIT',icon:'🏃',color:C.grn},
+];
+
+const RUN_PLAN={
+  1:{t:'Adaptação',desc:"1' correr / 2' caminhar × 8 (24min) · Sáb: caminhada 35min"},
+  2:{t:'Iniciante',desc:"2' correr / 1' caminhar × 8 · Sáb: 2'/1' × 10 (30min)"},
+  3:{t:'Progressão',desc:"5' correr / 1' caminhar × 4 · Sáb: 8'/2' × 3 (30min)"},
+  4:{t:'Contínuo',desc:'Correr 15min contínuos Ter · 18min Sex · 20min Sáb'},
+  5:{t:'Volume',desc:'Correr 25min Ter · Fartlek Sex · 30min Sáb'},
+  6:{t:'5KM!',desc:'Recuperação Ter · Pace Sex · 🏆 5KM Sáb!'},
+};
+
+const WATER_TIMES=['07:00','08:30','10:00','11:30','13:00','15:00','17:00','19:00'];
+const SLEEP_R=[
+  {t:'21:00',e:'📱',d:'Parar redes sociais',s:'Diminua a estimulação mental'},
+  {t:'21:30',e:'🔅',d:'Luzes baixas',s:'Sinaliza ao corpo que é hora de dormir'},
+  {t:'22:00',e:'🚿',d:'Banho morno',s:'Baixa a temperatura corporal'},
+  {t:'22:20',e:'📚',d:'Leitura / meditação',s:'10 min — sem telas'},
+  {t:'22:30',e:'😴',d:'DORMIR',s:'Meta: 8 horas de sono'},
+];
+const MORN_R=[
+  {t:'06:30',e:'⏰',d:'Acordar',s:'Mesmo horário todos os dias'},
+  {t:'06:35',e:'💧',d:'1 copo de água',s:'Reidrata após o sono'},
+  {t:'06:40',e:'☀️',d:'Luz natural',s:'5 min — regula o ciclo circadiano'},
+  {t:'06:50',e:'🥚',d:'Café da manhã proteico',s:'Ovo, iogurte ou similar'},
+];
+
+// ─── STYLES ───────────────────────────────────────────────────────────────
+const S={
+  app:{display:'flex',flexDirection:'column',height:'100dvh',maxWidth:430,margin:'0 auto',overflow:'hidden',background:C.bg},
+  screens:{flex:1,overflow:'hidden',position:'relative'},
+  screen:{position:'absolute',inset:0,overflowY:'auto',padding:'16px 16px 88px',display:'flex',flexDirection:'column',gap:12},
+  nav:{display:'flex',background:C.sur,borderTop:`1px solid ${C.brd}`,padding:'6px 4px 10px',flexShrink:0,boxShadow:'0 -16px 40px rgba(8,8,15,0.9)'},
+  card:{background:C.card,border:`1px solid ${C.brd}`,borderRadius:16,padding:16},
+  cardSm:{background:C.card,border:`1px solid ${C.brd}`,borderRadius:12,padding:12},
+  lbl:{fontSize:10,fontWeight:700,letterSpacing:'0.1em',textTransform:'uppercase',color:C.mut},
+  title:{fontFamily:'Barlow Condensed',fontSize:34,fontWeight:900,letterSpacing:'0.04em',lineHeight:1},
+  badge:col=>({display:'inline-flex',alignItems:'center',padding:'3px 10px',borderRadius:99,fontSize:10,fontWeight:700,letterSpacing:'0.06em',textTransform:'uppercase',background:col+'22',color:col,border:`1px solid ${col}44`}),
+  btn:{display:'flex',alignItems:'center',justifyContent:'center',gap:8,padding:'13px 20px',borderRadius:12,border:'none',cursor:'pointer',fontFamily:'Nunito',fontWeight:700,fontSize:14,transition:'all .15s'},
+  input:{background:C.sur,border:`1px solid ${C.brd}`,borderRadius:10,padding:10,color:C.txt,fontFamily:'Nunito',fontSize:14,outline:'none',width:'100%'},
+  row:{display:'flex',alignItems:'center',gap:10},
+  between:{display:'flex',alignItems:'center',justifyContent:'space-between'},
+  col:{display:'flex',flexDirection:'column',gap:8},
+};
+
+// ─── MICRO COMPONENTS ─────────────────────────────────────────────────────
+function Tag({col,ch}){return h('span',{style:S.badge(col)},ch);}
+function Lbl({ch,style}){return h('div',{style:{...S.lbl,...style}},ch);}
+function Divider(){return h('div',{style:{height:1,background:C.brd}});}
+function Btn({onClick,children,style,color=C.acc}){
+  const[pr,setPr]=useState(false);
+  return h('button',{style:{...S.btn,background:pr?color+'cc':color,color:'#fff',transform:pr?'scale(0.97)':'scale(1)',...style},
+    onPointerDown:()=>setPr(true),onPointerUp:()=>setPr(false),onPointerLeave:()=>setPr(false),onClick},children);
+}
+function GhostBtn({onClick,children,active,style}){
+  return h('button',{style:{...S.btn,padding:'8px 14px',fontSize:12,background:active?C.acc+'22':C.sur,color:active?C.acc:C.mut,border:`1px solid ${active?C.acc+'55':C.brd}`,...style},onClick},children);
+}
+function CheckItem({label}){
+  const[done,setDone]=useState(false);
+  return h('div',{style:{display:'flex',alignItems:'center',gap:12,padding:'11px 14px',background:done?C.grn+'08':C.sur,border:`1px solid ${done?C.grn+'33':C.brd}`,borderRadius:12,cursor:'pointer',transition:'all .2s'},onClick:()=>setDone(!done)},[
+    h('div',{key:'box',style:{width:22,height:22,borderRadius:6,border:`2px solid ${done?C.grn:C.brd}`,background:done?C.grn:'transparent',display:'flex',alignItems:'center',justifyContent:'center',fontSize:12,flexShrink:0,transition:'all .2s'}},done?'✓':''),
+    h('div',{key:'l',style:{fontSize:14,fontWeight:600,color:done?C.mut:C.txt,textDecoration:done?'line-through':'none'}},label),
+  ]);
+}
+function SleepEvent({t,e,d,s,col=C.purp}){
+  return h('div',{style:{display:'flex',alignItems:'flex-start',gap:12,padding:'9px 12px',background:C.sur,borderRadius:10,borderLeft:`3px solid ${col}`}},[
+    h('div',{key:'t',style:{fontFamily:'JetBrains Mono',fontSize:12,fontWeight:700,color:col,minWidth:44}},t),
+    h('div',{key:'c'},[
+      h('div',{key:'d',style:{fontSize:13,fontWeight:600}},`${e} ${d}`),
+      h('div',{key:'s',style:{fontSize:11,color:C.mut,marginTop:1}},s),
+    ])
+  ]);
+}
+function Toast({msg,show}){
+  return h('div',{style:{position:'fixed',top:20,left:'50%',transform:`translateX(-50%) translateY(${show?0:-80}px)`,background:C.card,border:`1px solid ${C.brd}`,borderRadius:12,padding:'12px 20px',fontSize:13,fontWeight:600,zIndex:9999,transition:'transform .3s cubic-bezier(.34,1.56,.64,1)',boxShadow:'0 8px 32px rgba(0,0,0,0.5)',whiteSpace:'nowrap'}},msg);
+}
+function WaterCup({filled,onClick}){
+  return h('div',{onClick,style:{aspectRatio:'1',borderRadius:10,border:`2px solid ${filled?C.blue:C.brd}`,background:filled?C.blue+'22':'transparent',cursor:'pointer',display:'flex',alignItems:'center',justifyContent:'center',fontSize:18,transition:'all .2s'}},filled?'💧':h('span',{style:{color:C.brd,fontSize:20}},'○'));
+}
+function Ring({value,max,color,label}){
+  const pct=Math.min(1,value/max),r=54,circ=2*Math.PI*r,off=circ-(pct*circ);
+  return h('div',{style:{position:'relative',display:'inline-flex',alignItems:'center',justifyContent:'center'}},[
+    h('svg',{key:'s',width:130,height:130,viewBox:'0 0 130 130',style:{transform:'rotate(-90deg)'}},[
+      h('circle',{key:'bg',cx:65,cy:65,r,fill:'none',stroke:color+'15',strokeWidth:11}),
+      h('circle',{key:'fg',cx:65,cy:65,r,fill:'none',stroke:color,strokeWidth:11,strokeLinecap:'round',strokeDasharray:circ,strokeDashoffset:off,style:{transition:'stroke-dashoffset .5s ease'}}),
+    ]),
+    h('div',{key:'tx',style:{position:'absolute',display:'flex',flexDirection:'column',alignItems:'center',gap:1}},[
+      h('div',{key:'n',style:{fontFamily:'JetBrains Mono',fontSize:24,fontWeight:700,color,lineHeight:1}},value),
+      h('div',{key:'l',style:{fontSize:9,fontWeight:700,letterSpacing:'0.06em',textTransform:'uppercase',color:C.mut}},label),
+    ])
+  ]);
+}
+function QualBtns({options,selected,onSelect}){
+  return h('div',{style:{display:'flex',gap:8}},
+    ...options.map(o=>h('div',{key:o.e,onClick:()=>onSelect(o.e),style:{flex:1,padding:'10px 4px',borderRadius:10,border:`1px solid ${selected===o.e?C.purp:C.brd}`,background:selected===o.e?C.purp+'22':C.sur,cursor:'pointer',textAlign:'center',transition:'all .2s'}},[
+      h('div',{key:'e',style:{fontSize:20}},o.e),
+      h('div',{key:'l',style:{fontSize:9,marginTop:2,color:C.mut}},o.l),
+    ]))
+  );
+}
+function BarChart({data,color}){
+  if(!data.length)return h('div',{style:{color:C.mut,fontSize:12,textAlign:'center',padding:20}},'Sem registros ainda');
+  const max=Math.max(...data.map(d=>d.v)),min=Math.min(...data.map(d=>d.v)),range=max-min||1;
+  return h('div',{style:{display:'flex',gap:6,alignItems:'flex-end',height:80}},
+    ...data.map((d,i)=>{
+      const pct=((d.v-min)/range)*70+10;
+      return h('div',{key:i,style:{flex:1,display:'flex',flexDirection:'column',alignItems:'center',gap:3}},[
+        h('div',{key:'v',style:{fontSize:8,fontFamily:'JetBrains Mono',color,fontWeight:700}},d.v),
+        h('div',{key:'b',style:{width:'100%',height:pct,background:color+'88',borderRadius:'4px 4px 0 0',border:`1px solid ${color}`}}),
+        h('div',{key:'l',style:{fontSize:8,color:C.mut,whiteSpace:'nowrap'}},d.l),
+      ]);
+    })
+  );
+}
+
+// ─── EXERCISE GIF MODAL ───────────────────────────────────────────────────
+function ExerciseModal({ex,onClose}){
+  const[gifUrl,setGifUrl]=useState(null);
+  const[status,setStatus]=useState('loading'); // loading | ok | error
+
+  useEffect(()=>{
+    if(!ex)return;
+    setStatus('loading');setGifUrl(null);
+    loadExerciseGif(ex.n).then(url=>{
+      if(url){setGifUrl(url);setStatus('ok');}
+      else setStatus('error');
+    });
+  },[ex?.n]);
+
+  if(!ex)return null;
+
+  return h('div',{style:{position:'fixed',inset:0,background:'rgba(0,0,0,0.88)',zIndex:300,display:'flex',alignItems:'flex-end'},onClick:onClose},[
+    h('div',{key:'box',onClick:e=>e.stopPropagation(),style:{background:C.sur,borderRadius:'24px 24px 0 0',width:'100%',maxWidth:430,margin:'0 auto',padding:20,border:`1px solid ${C.brd}`,maxHeight:'88dvh',overflowY:'auto',animation:'fadeUp .3s ease'}},[
+      h('div',{key:'hnd',style:{width:36,height:4,background:C.brd,borderRadius:2,margin:'0 auto 16px'}}),
+      h('div',{key:'nm',style:{fontFamily:'Barlow Condensed',fontSize:28,fontWeight:900,marginBottom:2}},ex.n),
+      h('div',{key:'ap',style:{fontSize:12,color:C.mut,marginBottom:16}},`📍 ${ex.a}  ·  ${ex.s} séries × ${ex.r}`),
+      
+      // GIF Container
+      h('div',{key:'gifbox',style:{width:'100%',background:C.card,borderRadius:16,overflow:'hidden',marginBottom:14,border:`1px solid ${C.brd}`,minHeight:200,display:'flex',alignItems:'center',justifyContent:'center'}},
+        status==='loading'
+          ? h('div',{style:{display:'flex',flexDirection:'column',alignItems:'center',gap:12,padding:40,color:C.mut}},[
+              h('div',{key:'sp',style:{width:36,height:36,border:`3px solid ${C.brd}`,borderTopColor:C.blue,borderRadius:'50%',animation:'spin 0.8s linear infinite'}}),
+              h('div',{key:'t',style:{fontSize:13}},'Carregando animação...'),
+            ])
+          : status==='ok' && gifUrl
+          ? h('img',{src:gifUrl,alt:ex.n,style:{width:'100%',display:'block',maxHeight:280,objectFit:'contain',background:'#000'}})
+          : h('div',{style:{padding:32,textAlign:'center',color:C.mut,fontSize:13,lineHeight:1.8}},[
+              h('div',{key:'ic',style:{fontSize:40,marginBottom:8}},'🔌'),
+              h('div',{key:'t',style:{fontWeight:600}},'GIF não carregou'),
+              h('div',{key:'s',style:{fontSize:11,marginTop:4}},'Verifique sua conexão com a internet'),
+            ])
+      ),
+
+      // Tip
+      h('div',{key:'tip',style:{background:C.gold+'11',border:`1px solid ${C.gold}33`,borderRadius:12,padding:14,marginBottom:16}},[
+        h('div',{key:'l',style:{...S.lbl,color:C.gold,marginBottom:6}},'💡 Dica de execução'),
+        h('div',{key:'t',style:{fontSize:14,lineHeight:1.6}},ex.tip),
+      ]),
+
+      h(Btn,{key:'cl',onClick:onClose,style:{width:'100%',background:C.sur,color:C.txt,border:`1px solid ${C.brd}`}},'✕ Fechar'),
+    ])
+  ]);
+}
+
+// ─── ROTATION MODAL ───────────────────────────────────────────────────────
+function RotationModal({onClose,onSelect,phaseSuffix}){
+  const[sel,setSel]=useState(null);
+  const[step,setStep]=useState('choose');
+  const phaseLabel=phaseSuffix==='1'?'Fase 1 (Meses 1–3)':phaseSuffix==='2'?'Fase 2 (Meses 4–6)':'Fase 3 (7+ meses)';
+
+  return h('div',{style:{position:'fixed',inset:0,background:'rgba(0,0,0,0.92)',zIndex:300,display:'flex',alignItems:'flex-end'}},[
+    h('div',{key:'box',style:{background:C.sur,borderRadius:'24px 24px 0 0',width:'100%',maxWidth:430,margin:'0 auto',padding:20,border:`1px solid ${C.brd}`,maxHeight:'92dvh',overflowY:'auto'}},[
+      h('div',{key:'hnd',style:{width:36,height:4,background:C.brd,borderRadius:2,margin:'0 auto 20px'}}),
+      h('div',{key:'tt',style:{fontFamily:'Barlow Condensed',fontSize:28,fontWeight:900,marginBottom:4}},'🔄 MUDAR TREINO'),
+      h('div',{key:'st',style:{fontSize:12,color:C.mut,marginBottom:12}},`Treino atual: ${phaseLabel}`),
+      h('div',{key:'note',style:{background:C.blue+'11',border:`1px solid ${C.blue}33`,borderRadius:10,padding:12,marginBottom:16,fontSize:12,color:C.blue,lineHeight:1.6}},
+        '✅ Todos os exercícios são adaptados aos equipamentos da sua academia:\nCross Cable · Rack c/ Barra · Halteres variados · Leg Press · Mesa Flexora · Bancos'
+      ),
+
+      step==='choose'&&h('div',{key:'ch',style:{...S.col,gap:10}},[
+        ...WORKOUT_STYLES.map(ws=>h('div',{key:ws.id,onClick:()=>setSel(ws.id),style:{padding:16,borderRadius:14,border:`2px solid ${sel===ws.id?ws.color:C.brd}`,background:sel===ws.id?ws.color+'11':C.card,cursor:'pointer',transition:'all .2s'}},[
+          h('div',{key:'row',style:{display:'flex',alignItems:'center',gap:10,marginBottom:6}},[
+            h('div',{key:'ic',style:{fontSize:24}},ws.icon),
+            h('div',{key:'tx'},[
+              h('div',{key:'n',style:{fontSize:15,fontWeight:700,color:sel===ws.id?ws.color:C.txt}},ws.name),
+              h('div',{key:'d',style:{fontSize:11,color:C.mut,marginTop:1}},ws.desc),
+            ]),
+          ]),
+          h('div',{key:'days',style:{fontSize:11,background:C.sur,borderRadius:8,padding:'6px 10px',color:C.mut}},`📅 ${ws.days}`),
+        ])),
+        h('div',{key:'btns',style:{display:'flex',gap:10,marginTop:4}},[
+          h('button',{key:'c',onClick:onClose,style:{...S.btn,flex:1,background:C.sur,color:C.mut,border:`1px solid ${C.brd}`}},'Cancelar'),
+          sel&&h(Btn,{key:'nx',onClick:()=>setStep('confirm'),style:{flex:1}},'Próximo →'),
+        ]),
+      ]),
+
+      step==='confirm'&&h('div',{key:'cf',style:{...S.col,gap:12}},[
+        h('div',{key:'s',style:{...S.card,...S.col}},[
+          h(Lbl,{key:'l',ch:'Você escolheu:',style:{marginBottom:4}}),
+          h('div',{key:'n',style:{fontSize:18,fontWeight:700}},WORKOUT_STYLES.find(w=>w.id===sel)?.name),
+          h('div',{key:'d',style:{fontSize:12,color:C.mut,marginTop:4}},WORKOUT_STYLES.find(w=>w.id===sel)?.desc),
+        ]),
+        h('div',{key:'w',style:{background:C.acc+'11',border:`1px solid ${C.acc}33`,borderRadius:12,padding:14,fontSize:13,lineHeight:1.7}},
+          '⚠️ Ao confirmar:\n• Exercícios atualizados para a nova divisão\n• Histórico de cargas mantido\n• Recomendado descansar 1 dia antes de começar'
+        ),
+        h('div',{key:'btns',style:{display:'flex',gap:10}},[
+          h('button',{key:'bk',onClick:()=>setStep('choose'),style:{...S.btn,flex:1,background:C.sur,color:C.mut,border:`1px solid ${C.brd}`}},'← Voltar'),
+          h(Btn,{key:'ok',onClick:()=>{onSelect(sel);onClose();},style:{flex:1},color:C.grn},'✅ Confirmar'),
+        ]),
+      ]),
+    ])
+  ]);
+}
+
+// ══════════════════════════════════════════════════════════════════════════
+// HOME
+// ══════════════════════════════════════════════════════════════════════════
+function HomeScreen({data,setData,toast}){
+  const plan=PLAN[dow()];
+  const cups=data.water[todayKey()]||0;
+  const sl=data.sleep[todayKey()];
+  const lw=data.weight.length?data.weight[data.weight.length-1]:null;
+  const fw=data.weight.length?data.weight[0]:null;
+  const diff=lw&&fw&&data.weight.length>1?(lw.v-fw.v).toFixed(1):null;
+  const daysSince=Math.floor((new Date()-new Date(data.startDate||todayKey()))/(864e5));
+  const showAlert=daysSince>=90;
+
+  const bump=delta=>{
+    setData(d=>{const k=todayKey();const n={...d,water:{...d.water,[k]:Math.max(0,Math.min(8,(d.water[k]||0)+delta))}};saveData(n);return n;});
+    if(delta>0&&cups+delta>=8)toast('🎉 Meta de hidratação atingida!');
+  };
+
+  const td=new Date();
+  const wk=Array.from({length:7},(_,i)=>{const d=new Date(td);d.setDate(td.getDate()-td.getDay()+i);return{d,k:d.toISOString().slice(0,10),i};});
+
+  return h('div',{style:{...S.col,gap:14}},[
+    h('div',{key:'hdr',style:S.between},[
+      h('div',{key:'t'},[h(Lbl,{key:'l',ch:'Hoje'}),h('div',{key:'d',style:{...S.title,marginTop:2}},plan.label.toUpperCase())]),
+      h(Tag,{key:'b',col:plan.col,ch:plan.badge}),
+    ]),
+    showAlert&&h('div',{key:'al',style:{background:C.gold+'11',border:`1px solid ${C.gold}44`,borderRadius:14,padding:14,display:'flex',gap:12,alignItems:'center'}},[
+      h('div',{key:'i',style:{fontSize:28}},'🔄'),
+      h('div',{key:'t',style:{flex:1}},[
+        h('div',{key:'tt',style:{fontSize:14,fontWeight:700,color:C.gold}},`${Math.floor(daysSince/30)} meses de treino! Hora de renovar a planilha`),
+        h('div',{key:'st',style:{fontSize:12,color:C.mut}},'Acesse a aba Treino para mudar'),
+      ]),
+    ]),
+    h('div',{key:'ws',style:{display:'flex',gap:5}},
+      ...wk.map(({d,k,i})=>{
+        const isT=i===dow();
+        const has=(data.water[k]>0)||data.sleep[k]||data.weight.find(w=>w.d===k);
+        return h('div',{key:i,style:{flex:1,display:'flex',flexDirection:'column',alignItems:'center',gap:3,padding:'7px 3px',borderRadius:10,border:`1px solid ${isT?plan.col:C.brd}`,background:isT?plan.col+'11':C.sur}},[ 
+          h('div',{key:'wd',style:{fontSize:8,fontWeight:700,color:isT?plan.col:C.mut,textTransform:'uppercase'}},DAYS[i]),
+          h('div',{key:'dd',style:{fontFamily:'JetBrains Mono',fontWeight:700,fontSize:14,color:isT?plan.col:C.txt}},d.getDate()),
+          h('div',{key:'dot',style:{width:4,height:4,borderRadius:'50%',background:has?C.grn:'transparent'}}),
+        ]);
+      })
+    ),
+    h('div',{key:'pl',style:S.card},[
+      h('div',{key:'hd',style:{...S.between,marginBottom:12}},[h(Lbl,{key:'l',ch:'Treino de hoje'}),h(Tag,{key:'t',col:plan.col,ch:plan.badge})]),
+      h('div',{key:'acts',style:{...S.col,gap:8}},...plan.acts.map((a,i)=>h(CheckItem,{key:i,label:a}))),
+    ]),
+    h('div',{key:'st',style:{display:'grid',gridTemplateColumns:'1fr 1fr 1fr',gap:8}},
+      ...[
+        {l:'💧 Água',v:cups,u:'/ 8',col:C.blue},
+        {l:'🌙 Sono',v:sl?sl.hours+'h':'—',u:'ontem',col:C.purp},
+        {l:'⚖️ Peso',v:lw?lw.v+'kg':'—',u:diff?(parseFloat(diff)>0?`+${diff}`:`${diff}`)+'kg':'—',col:C.gold},
+      ].map(({l,v,u,col},i)=>h('div',{key:i,style:{...S.cardSm,display:'flex',flexDirection:'column',alignItems:'center',gap:4}},[
+        h(Lbl,{key:'l',ch:l,style:{fontSize:9}}),
+        h('div',{key:'v',style:{fontFamily:'JetBrains Mono',fontWeight:700,fontSize:18,color:col,lineHeight:1,marginTop:2}},v),
+        h('div',{key:'u',style:{fontSize:9,color:C.mut}},u),
+      ]))
+    ),
+    h('div',{key:'qw',style:S.card},[
+      h('div',{key:'h',style:{...S.between,marginBottom:10}},[h(Lbl,{key:'l',ch:'💧 Hidratação rápida'}),h('span',{key:'p',style:{fontFamily:'JetBrains Mono',fontSize:10,color:C.mut}},`${Math.round(cups/8*100)}%`)]),
+      h('div',{key:'b',style:{height:5,background:C.sur,borderRadius:99,overflow:'hidden',marginBottom:12}},[h('div',{key:'f',style:{height:'100%',width:`${Math.min(100,cups/8*100)}%`,background:C.blue,borderRadius:99,transition:'width .4s'}})]),
+      h('div',{key:'g',style:{display:'grid',gridTemplateColumns:'repeat(8,1fr)',gap:5}},...Array.from({length:8},(_,i)=>h(WaterCup,{key:i,filled:i<cups,onClick:()=>bump(i<cups?-1:1)}))),
+    ]),
+    h('div',{key:'sl',style:S.card},[
+      h(Lbl,{key:'l',ch:'🌙 Rotina de sono — hoje à noite',style:{marginBottom:10}}),
+      h('div',{key:'r',style:{...S.col,gap:7}},...SLEEP_R.map((e,i)=>h(SleepEvent,{key:i,...e}))),
+    ]),
+  ]);
+}
+
+// ══════════════════════════════════════════════════════════════════════════
+// TREINO
+// ══════════════════════════════════════════════════════════════════════════
+function TreinoScreen({data,setData,toast}){
+  const[tab,setTab]=useState('musc');
+  const[dia,setDia]=useState('A');
+  const[kgs,setKgs]=useState({});
+  const[runDist,setRunDist]=useState('');
+  const[runTime,setRunTime]=useState('');
+  const[runMonth,setRunMonth]=useState(1);
+  const[jjQual,setJjQual]=useState(null);
+  const[jjNotes,setJjNotes]=useState('');
+  const[beachQual,setBeachQual]=useState(null);
+  const[selEx,setSelEx]=useState(null);
+  const[showRot,setShowRot]=useState(false);
+
+  const daysSince=Math.floor((new Date()-new Date(data.phaseStartDate||data.startDate||todayKey()))/(864e5));
+  const phaseSuffix=daysSince<90?'1':daysSince<180?'2':'3';
+
+  const exList=useMemo(()=>EX_DB[`${dia}${phaseSuffix}`]||EX_DB[`${dia}1`],[dia,phaseSuffix]);
+
+  const pace=useCallback(()=>{
+    const d=parseFloat(runDist)||0,t=runTime;if(!d||!t)return'';
+    const p=t.split(':'),s=(parseInt(p[0])||0)*60+(parseInt(p[1])||0);if(!s)return'';
+    const pm=Math.floor(s/d/60),ps=Math.round((s/d)%60);return`${pm}:${String(ps).padStart(2,'0')}`;
+  },[runDist,runTime]);
+
+  const saveMusc=()=>{setData(d=>{const n={...d,workouts:[...d.workouts,{date:todayKey(),type:'musc',dia:`${dia}${phaseSuffix}`,kgs}]};saveData(n);return n;});toast('✅ Musculação salva!');setKgs({});};
+  const saveRun=()=>{if(!runDist){toast('⚠️ Coloque a distância');return;}setData(d=>{const n={...d,runs:[...d.runs,{date:todayKey(),dist:parseFloat(runDist),time:runTime,pace:pace(),month:runMonth}]};saveData(n);return n;});toast(`🏃 ${runDist}km salvo!`);setRunDist('');setRunTime('');};
+  const saveJJ=()=>{setData(d=>{const n={...d,workouts:[...d.workouts,{date:todayKey(),type:'jj',quality:jjQual,notes:jjNotes}]};saveData(n);return n;});toast('🥋 Jiu Jitsu salvo!');setJjQual(null);setJjNotes('');};
+  const saveBeach=()=>{setData(d=>{const n={...d,workouts:[...d.workouts,{date:todayKey(),type:'beach',quality:beachQual}]};saveData(n);return n;});toast('🎾 Beach salvo!');setBeachQual(null);};
+  const handleRot=styleId=>{setData(d=>{const n={...d,workoutStyle:styleId,phaseStartDate:todayKey()};saveData(n);return n;});toast(`🔄 ${WORKOUT_STYLES.find(w=>w.id===styleId)?.name}!`);};
+
+  const globalDays=Math.floor((new Date()-new Date(data.startDate||todayKey()))/(864e5));
+  const showRotBtn=globalDays>=90;
+
+  const tabs=[{k:'musc',l:'💪 Musculação'},{k:'run',l:'🏃 Corrida'},{k:'jj',l:'🥋 Jiu Jitsu'},{k:'beach',l:'🎾 Beach'}];
+
+  return h('div',{style:{...S.col,gap:14}},[
+    h('div',{key:'hdr',style:S.between},[
+      h('div',{key:'t',style:S.title},'TREINO'),
+      showRotBtn&&h('button',{key:'rb',onClick:()=>setShowRot(true),style:{...S.btn,padding:'8px 14px',fontSize:11,background:C.gold+'22',color:C.gold,border:`1px solid ${C.gold}44`}},'🔄 Mudar treino'),
+    ]),
+    h('div',{key:'tabs',style:{display:'flex',gap:6,flexWrap:'wrap'}},...tabs.map(t=>h(GhostBtn,{key:t.k,active:tab===t.k,onClick:()=>setTab(t.k)},t.l))),
+
+    tab==='musc'&&h('div',{key:'musc',style:{...S.col,gap:12}},[
+      h('div',{key:'card',style:S.card},[
+        h('div',{key:'ph',style:{background:C.sur,borderRadius:10,padding:'8px 12px',marginBottom:14,display:'flex',alignItems:'center',justifyContent:'space-between'}},[
+          h('div',{key:'tx'},[
+            h('div',{key:'l',style:{fontSize:10,color:C.mut,fontWeight:700,letterSpacing:'0.08em',textTransform:'uppercase'}},'Fase atual'),
+            h('div',{key:'v',style:{fontSize:13,fontWeight:700}},phaseSuffix==='1'?'Meses 1–3 (Base)':phaseSuffix==='2'?'Meses 4–6 (Intermediário)':'7+ meses (Avançado)'),
+          ]),
+          showRotBtn&&h('div',{key:'btn',style:{...S.badge(C.gold),cursor:'pointer',fontSize:10},onClick:()=>setShowRot(true)},'🔄 Renovar'),
+        ]),
+        h('div',{key:'dias',style:{display:'flex',gap:6,marginBottom:14}},
+          ...['A','B','C'].map(d=>h(GhostBtn,{key:d,active:dia===d,onClick:()=>setDia(d),style:{flex:1}},d==='A'?'Dia A · Pernas':d==='B'?'Dia B · Push':'Dia C · Pull'))
+        ),
+        h('div',{key:'exs',style:{...S.col,gap:0}},
+          ...exList.map((ex,ei)=>h('div',{key:ei,style:{padding:'12px 0',borderBottom:`1px solid ${C.brd}`}},[
+            h('div',{key:'hdr',style:{display:'flex',alignItems:'center',justifyContent:'space-between',marginBottom:8}},[
+              h('div',{key:'tx',style:{flex:1}},[
+                h('div',{key:'nm',style:{fontSize:14,fontWeight:700}},ex.n),
+                h('div',{key:'ap',style:{fontSize:10,color:C.mut,marginTop:1}},`${ex.a}  ·  ${ex.s} séries × ${ex.r}`),
+              ]),
+              // GIF button
+              h('button',{key:'gif',onClick:()=>setSelEx(ex),style:{background:C.blue+'22',border:`1px solid ${C.blue}44`,borderRadius:8,padding:'6px 12px',fontSize:11,fontWeight:700,color:C.blue,cursor:'pointer',flexShrink:0,display:'flex',alignItems:'center',gap:4}},
+                h('span',{key:'i'},'▶'), h('span',{key:'t'},'GIF')
+              ),
+            ]),
+            h('div',{key:'sets',style:{display:'flex',gap:6,flexWrap:'wrap'}},
+              ...Array.from({length:ex.s},(_,si)=>h('div',{key:si,style:{display:'flex',flexDirection:'column',gap:2,alignItems:'center',background:C.sur,border:`1px solid ${C.brd}`,borderRadius:8,padding:'6px 8px',minWidth:54}},[
+                h('div',{key:'l',style:{fontSize:8,color:C.mut,fontWeight:700,letterSpacing:'0.06em',textTransform:'uppercase'}},`S${si+1}`),
+                h('input',{key:'i',type:'number',placeholder:'kg',value:(kgs[`${ei}_${si}`]||''),onChange:e=>setKgs(w=>({...w,[`${ei}_${si}`]:e.target.value})),
+                  style:{...S.input,padding:'4px',textAlign:'center',fontFamily:'JetBrains Mono',fontWeight:700,fontSize:16,width:50}}),
+              ]))
+            ),
+          ]))
+        ),
+      ]),
+      h(Btn,{key:'sv',onClick:saveMusc},'✅ Salvar treino'),
+    ]),
+
+    tab==='run'&&h('div',{key:'run',style:{...S.col,gap:12}},[
+      h('div',{key:'card',style:{...S.card,...S.col}},[
+        h(Lbl,{key:'l',ch:'Registrar corrida'}),
+        h('div',{key:'inp',style:{display:'grid',gridTemplateColumns:'1fr 1fr 1fr',gap:8}},
+          ...[{l:'Distância',ph:'0.0',v:runDist,set:setRunDist,sf:'km'},{l:'Tempo',ph:'30:00',v:runTime,set:setRunTime,sf:'min:s'},{l:'Pace',ph:'—',v:pace(),sf:'min/km'}]
+          .map(({l,ph,v,set,sf},i)=>h('div',{key:i,style:{...S.col,gap:4}},[
+            h('div',{key:'l',style:{fontSize:9,fontWeight:700,letterSpacing:'0.08em',textTransform:'uppercase',color:C.mut}},l),
+            h('input',{key:'i',type:'text',placeholder:ph,value:v,readOnly:i===2,onChange:set?e=>set(e.target.value):undefined,style:{...S.input,textAlign:'center',fontFamily:'JetBrains Mono',fontWeight:700,fontSize:17,padding:10}}),
+            h('div',{key:'s',style:{fontSize:9,color:C.mut,textAlign:'center'}},sf),
+          ]))
+        ),
+        h(Divider,{key:'dv'}),
+        h(Lbl,{key:'ml',ch:'Mês do plano'}),
+        h('div',{key:'mt',style:{display:'flex',gap:5,flexWrap:'wrap'}},...Array.from({length:6},(_,i)=>h(GhostBtn,{key:i+1,active:runMonth===i+1,onClick:()=>setRunMonth(i+1)},`Mês ${i+1}`))),
+        h('div',{key:'pd',style:{background:C.sur,border:`1px solid ${C.brd}`,borderRadius:10,padding:12}},[
+          h('div',{key:'t',style:{fontSize:12,fontWeight:700,color:C.blue,marginBottom:4}},RUN_PLAN[runMonth].t),
+          h('div',{key:'d',style:{fontSize:12,color:C.mut,lineHeight:1.5}},RUN_PLAN[runMonth].desc),
+        ]),
+      ]),
+      h(Btn,{key:'sv',onClick:saveRun,color:C.blue},'✅ Salvar corrida'),
+    ]),
+
+    tab==='jj'&&h('div',{key:'jj',style:{...S.col,gap:12}},[
+      h('div',{key:'card',style:{...S.card,...S.col}},[
+        h(Lbl,{key:'l',ch:'🥋 Jiu Jitsu — 19:45h'}),
+        h(CheckItem,{key:'c',label:'Fui ao treino hoje'}),
+        h(Divider,{key:'d'}),
+        h(Lbl,{key:'ql',ch:'Como foi?'}),
+        h(QualBtns,{key:'q',selected:jjQual,onSelect:setJjQual,options:[{e:'🔥',l:'Fogo'},{e:'😤',l:'Sólido'},{e:'😅',l:'Ok'},{e:'😴',l:'Cansado'}]}),
+        h(Lbl,{key:'nl',ch:'Observações'}),
+        h('textarea',{key:'ta',value:jjNotes,onChange:e=>setJjNotes(e.target.value),placeholder:'Posições treinadas, sparring...',style:{...S.input,resize:'none',height:80,lineHeight:1.5}}),
+      ]),
+      h(Btn,{key:'sv',onClick:saveJJ,color:C.acc},'✅ Salvar Jiu Jitsu'),
+    ]),
+
+    tab==='beach'&&h('div',{key:'beach',style:{...S.col,gap:12}},[
+      h('div',{key:'card',style:{...S.card,...S.col}},[
+        h(Lbl,{key:'l',ch:'🎾 Beach Tênis — Quarta 07:00h'}),
+        h(CheckItem,{key:'c',label:'Fui jogar hoje'}),
+        h(Divider,{key:'d'}),
+        h(Lbl,{key:'ql',ch:'Como foi?'}),
+        h(QualBtns,{key:'q',selected:beachQual,onSelect:setBeachQual,options:[{e:'🏆',l:'Ganhei'},{e:'⚔️',l:'Disputa'},{e:'💪',l:'Melhorei'},{e:'😬',l:'Ruim'}]}),
+      ]),
+      h(Btn,{key:'sv',onClick:saveBeach,color:C.grn},'✅ Salvar'),
+    ]),
+
+    selEx&&h(ExerciseModal,{key:'gm',ex:selEx,onClose:()=>setSelEx(null)}),
+    showRot&&h(RotationModal,{key:'rm',onClose:()=>setShowRot(false),onSelect:handleRot,phaseSuffix}),
+  ]);
+}
+
+// ══════════════════════════════════════════════════════════════════════════
+// PESO
+// ══════════════════════════════════════════════════════════════════════════
+function PesoScreen({data,setData,toast}){
+  const[val,setVal]=useState('');const[note,setNote]=useState('');
+  const save=()=>{
+    const v=parseFloat(val);if(!v||v<30||v>300){toast('⚠️ Peso inválido');return;}
+    setData(d=>{const n={...d,weight:[...d.weight,{date:todayKey(),d:todayKey(),v,note}]};saveData(n);return n;});
+    toast(`⚖️ ${v}kg registrado!`);setVal('');setNote('');
+  };
+  const ws=data.weight;
+  const lw=ws.length?ws[ws.length-1]:null;
+  const fw=ws.length?ws[0]:null;
+  const tDiff=lw&&fw&&ws.length>1?(lw.v-fw.v).toFixed(1):null;
+  const lDiff=ws.length>1?(ws[ws.length-1].v-ws[ws.length-2].v).toFixed(1):null;
+  const cd=ws.slice(-10).map(w=>({v:w.v,l:fmtDate(w.d).split(' ')[0]}));
+
+  return h('div',{style:{...S.col,gap:14}},[
+    h('div',{key:'t',style:S.title},'PESO'),
+    h('div',{key:'s',style:{display:'grid',gridTemplateColumns:'1fr 1fr 1fr',gap:8}},
+      ...[
+        {l:'Peso atual',v:lw?`${lw.v}kg`:'—',col:C.gold},
+        {l:'Total',v:tDiff?(parseFloat(tDiff)>0?`+${tDiff}`:`${tDiff}`)+'kg':'—',col:parseFloat(tDiff)<0?C.grn:C.acc},
+        {l:'Última',v:lDiff?(parseFloat(lDiff)>0?`+${lDiff}`:`${lDiff}`)+'kg':'—',col:C.mut},
+      ].map(({l,v,col},i)=>h('div',{key:i,style:{...S.cardSm,display:'flex',flexDirection:'column',alignItems:'center',gap:4}},[
+        h(Lbl,{key:'l',ch:l,style:{fontSize:9}}),h('div',{key:'v',style:{fontFamily:'JetBrains Mono',fontWeight:700,fontSize:18,color:col,lineHeight:1,marginTop:2}},v),
+      ]))
+    ),
+    h('div',{key:'r',style:{...S.card,...S.col}},[
+      h(Lbl,{key:'l',ch:'⚖️ Registrar peso de hoje'}),
+      h('input',{key:'i',type:'number',step:'0.1',min:30,max:300,placeholder:'ex: 78.5',value:val,onChange:e=>setVal(e.target.value),style:{...S.input,fontFamily:'JetBrains Mono',fontWeight:700,fontSize:26,textAlign:'center',padding:14}}),
+      h('input',{key:'n',type:'text',placeholder:'Observação (ex: manhã em jejum)',value:note,onChange:e=>setNote(e.target.value),style:S.input}),
+      h(Btn,{key:'sv',onClick:save,color:C.gold},'⚖️ Salvar peso'),
+    ]),
+    ws.length>1&&h('div',{key:'ch',style:{...S.card,...S.col}},[
+      h(Lbl,{key:'l',ch:'📈 Evolução do peso',style:{marginBottom:8}}),
+      h(BarChart,{key:'c',data:cd,color:C.gold}),
+    ]),
+    h('div',{key:'h',style:S.card},[
+      h(Lbl,{key:'l',ch:'Histórico completo',style:{marginBottom:10}}),
+      ws.length===0
+        ?h('div',{style:{color:C.mut,fontSize:12,textAlign:'center',padding:'16px 0'}},'Nenhum peso registrado ainda.')
+        :h('div',{style:{...S.col,gap:0}},...[...ws].reverse().map((w,i)=>h('div',{key:i,style:{display:'flex',alignItems:'center',justifyContent:'space-between',padding:'9px 0',borderBottom:`1px solid ${C.brd}`}},[
+          h('div',{key:'d',style:{fontSize:12,color:C.mut}},fmtDate(w.d)),
+          h('div',{key:'v',style:{fontFamily:'JetBrains Mono',fontWeight:700,color:C.gold}},`${w.v} kg`),
+          w.note&&h('div',{key:'n',style:{fontSize:11,color:C.mut,maxWidth:110,textAlign:'right'}},w.note),
+        ]))),
+    ]),
+  ]);
+}
+
+// ══════════════════════════════════════════════════════════════════════════
+// ÁGUA
+// ══════════════════════════════════════════════════════════════════════════
+function AguaScreen({data,setData,toast}){
+  const cups=data.water[todayKey()]||0;
+  const bump=delta=>{setData(d=>{const k=todayKey();const n={...d,water:{...d.water,[k]:Math.max(0,Math.min(8,(d.water[k]||0)+delta))}};saveData(n);return n;});if(delta>0&&cups+1>=8)toast('🎉 Meta atingida!');};
+  const now=new Date();
+  const ww=Array.from({length:7},(_,i)=>{const d=new Date(now);d.setDate(now.getDate()-i);const k=d.toISOString().slice(0,10);return{v:data.water[k]||0,l:DAYS[d.getDay()]};}).reverse();
+
+  return h('div',{style:{...S.col,gap:14}},[
+    h('div',{key:'t',style:S.title},'ÁGUA'),
+    h('div',{key:'rg',style:{...S.card,display:'flex',flexDirection:'column',alignItems:'center',gap:14}},[
+      h(Ring,{key:'r',value:cups,max:8,color:C.blue,label:'de 8 copos'}),
+      h('div',{key:'b',style:{display:'flex',gap:10}},[
+        h('button',{key:'m',onClick:()=>bump(-1),style:{...S.btn,background:C.sur,color:C.txt,border:`1px solid ${C.brd}`,fontSize:20,padding:'10px 18px'}},'-'),
+        h(Btn,{key:'p',onClick:()=>bump(1)},'💧 +1 copo'),
+      ]),
+    ]),
+    h('div',{key:'gd',style:S.card},[
+      h(Lbl,{key:'l',ch:'Copos de hoje',style:{marginBottom:10}}),
+      h('div',{key:'g',style:{display:'grid',gridTemplateColumns:'repeat(8,1fr)',gap:6}},...Array.from({length:8},(_,i)=>h(WaterCup,{key:i,filled:i<cups,onClick:()=>bump(i<cups?-1:1)}))),
+    ]),
+    h('div',{key:'rm',style:S.card},[
+      h('div',{key:'h',style:{...S.between,marginBottom:10}},[h(Lbl,{key:'l',ch:'⏰ Lembretes'}),h(Tag,{key:'t',col:C.blue,ch:'Programados'})]),
+      h('div',{key:'l',style:{...S.col,gap:6}},...WATER_TIMES.map((t,i)=>h('div',{key:i,style:{display:'flex',alignItems:'center',gap:12,padding:'8px 12px',background:C.sur,borderRadius:10,borderLeft:`3px solid ${C.blue}`}},[
+        h('div',{key:'t',style:{fontFamily:'JetBrains Mono',fontSize:12,fontWeight:700,color:C.blue,minWidth:44}},t),
+        h('div',{key:'d',style:{fontSize:12}},'💧 Beber 1 copo'),
+      ]))),
+    ]),
+    h('div',{key:'hs',style:S.card},[
+      h(Lbl,{key:'l',ch:'Histórico semanal',style:{marginBottom:10}}),
+      h('div',{key:'b',style:{...S.col,gap:6}},...ww.map((w,i)=>{const pct=Math.round(w.v/8*100);return h('div',{key:i,style:{display:'flex',alignItems:'center',gap:10}},[
+        h('div',{key:'l',style:{fontSize:11,color:C.mut,minWidth:28}},w.l),
+        h('div',{key:'b',style:{flex:1,height:7,background:C.sur,borderRadius:99,overflow:'hidden'}},[h('div',{key:'f',style:{height:'100%',width:`${pct}%`,background:pct>=100?C.grn:C.blue,borderRadius:99}})]),
+        h('div',{key:'v',style:{fontFamily:'JetBrains Mono',fontSize:11,minWidth:28,textAlign:'right'}},`${w.v}/8`),
+      ]);})),
+    ]),
+  ]);
+}
+
+// ══════════════════════════════════════════════════════════════════════════
+// SONO
+// ══════════════════════════════════════════════════════════════════════════
+function SonoScreen({data,setData,toast}){
+  const[sin,setSin]=useState('22:30');const[sout,setSout]=useState('06:30');const[qual,setQual]=useState(null);
+  const calcH=()=>{const[sh,sm]=sin.split(':').map(Number);const[oh,om]=sout.split(':').map(Number);let m=(oh*60+om)-(sh*60+sm);if(m<0)m+=1440;return(m/60).toFixed(1);};
+  const save=()=>{const hh=calcH();setData(d=>{const n={...d,sleep:{...d.sleep,[todayKey()]:{in:sin,out:sout,hours:parseFloat(hh),quality:qual||'😐'}}};saveData(n);return n;});toast(`🌙 ${hh}h registradas!`);};
+  const now=new Date();
+  const ws=Array.from({length:7},(_,i)=>{const d=new Date(now);d.setDate(now.getDate()-i);const k=d.toISOString().slice(0,10);return{l:DAYS[d.getDay()],s:data.sleep[k]};}).reverse();
+  const avg=ws.filter(w=>w.s).reduce((a,w)=>a+w.s.hours,0)/(ws.filter(w=>w.s).length||1);
+
+  return h('div',{style:{...S.col,gap:14}},[
+    h('div',{key:'t',style:S.title},'SONO'),
+    h('div',{key:'av',style:{...S.card,display:'flex',alignItems:'center',gap:16}},[
+      h('div',{key:'n',style:{fontFamily:'Barlow Condensed',fontSize:52,fontWeight:900,color:C.purp,lineHeight:1}},ws.filter(w=>w.s).length?avg.toFixed(1):'—'),
+      h('div',{key:'d'},[
+        h('div',{key:'l',style:{fontSize:16,fontWeight:700}},'horas/noite'),
+        h('div',{key:'s',style:{fontSize:12,color:C.mut}},'média dos últimos 7 dias'),
+        h('div',{key:'r',style:{fontSize:11,color:avg>=7?C.grn:avg>=6?C.gold:C.acc,marginTop:4,fontWeight:600}},avg>=7?'✅ Ótimo!':avg>=6?'⚠️ Pode melhorar':'❌ Durma mais!'),
+      ]),
+    ]),
+    h('div',{key:'nr',style:S.card},[h(Lbl,{key:'l',ch:'🌙 Rotina da noite',style:{marginBottom:10}}),h('div',{key:'r',style:{...S.col,gap:7}},...SLEEP_R.map((e,i)=>h(SleepEvent,{key:i,...e})))]),
+    h('div',{key:'mr',style:S.card},[h(Lbl,{key:'l',ch:'☀️ Rotina da manhã',style:{marginBottom:10}}),h('div',{key:'r',style:{...S.col,gap:7}},...MORN_R.map((e,i)=>h(SleepEvent,{key:i,...e,col:C.gold})))]),
+    h('div',{key:'rg',style:{...S.card,...S.col}},[
+      h(Lbl,{key:'l',ch:'📝 Registrar sono de hoje'}),
+      h('div',{key:'ti',style:{display:'grid',gridTemplateColumns:'1fr 1fr',gap:10}},
+        ...[{l:'Dormiu às',v:sin,set:setSin},{l:'Acordou às',v:sout,set:setSout}].map(({l,v,set},i)=>h('div',{key:i,style:{...S.col,gap:4}},[
+          h('div',{key:'l',style:{fontSize:10,color:C.mut,fontWeight:600}},l),
+          h('input',{key:'i',type:'time',value:v,onChange:e=>set(e.target.value),style:{...S.input,fontFamily:'JetBrains Mono',fontWeight:700,fontSize:18,textAlign:'center',colorScheme:'dark'}}),
+        ]))
+      ),
+      h('div',{key:'tot',style:{textAlign:'center',fontFamily:'JetBrains Mono',fontSize:22,fontWeight:700,color:C.purp}},`${calcH()}h de sono`),
+      h(Lbl,{key:'ql',ch:'Qualidade'}),
+      h(QualBtns,{key:'q',selected:qual,onSelect:setQual,options:[{e:'😴',l:'Ótimo'},{e:'🙂',l:'Bom'},{e:'😐',l:'Regular'},{e:'😩',l:'Ruim'}]}),
+      h(Btn,{key:'sv',onClick:save,color:C.purp},'✅ Salvar sono'),
+    ]),
+    h('div',{key:'hs',style:S.card},[
+      h(Lbl,{key:'l',ch:'📊 Últimos 7 dias',style:{marginBottom:10}}),
+      h('div',{key:'li',style:{...S.col,gap:0}},...ws.map(({l,s},i)=>h('div',{key:i,style:{display:'flex',alignItems:'center',justifyContent:'space-between',padding:'9px 0',borderBottom:`1px solid ${C.brd}`}},[
+        h('div',{key:'d',style:{fontSize:12,fontWeight:600}},l),
+        s?h('div',{key:'v',style:{display:'flex',alignItems:'center',gap:10}},[
+          h('div',{key:'t',style:{fontSize:11,color:C.mut}},`${s.in}→${s.out}`),
+          h('div',{key:'h',style:{fontFamily:'JetBrains Mono',fontWeight:700,color:C.purp}},`${s.hours}h`),
+          h('span',{key:'q'},s.quality),
+        ]):h('span',{key:'e',style:{fontSize:12,color:C.mut}},'—'),
+      ]))),
+    ]),
+  ]);
+}
+
+// ══════════════════════════════════════════════════════════════════════════
+// HISTÓRICO
+// ══════════════════════════════════════════════════════════════════════════
+function HistScreen({data}){
+  const now=new Date();
+  const w7=Array.from({length:7},(_,i)=>{const d=new Date(now);d.setDate(now.getDate()-i);return d.toISOString().slice(0,10);});
+  const wT=data.workouts.filter(w=>w7.includes(w.date)).length;
+  const wK=data.runs.filter(r=>w7.includes(r.date)).reduce((a,r)=>a+r.dist,0).toFixed(1);
+  const wSD=w7.filter(k=>data.sleep[k]);
+  const wSA=wSD.length?(wSD.reduce((a,k)=>a+data.sleep[k].hours,0)/wSD.length).toFixed(1):'—';
+  const wW=w7.filter(k=>(data.water[k]||0)>=8).length;
+  const all=[
+    ...data.workouts.map(w=>({date:w.date,icon:w.type==='musc'?'💪':w.type==='jj'?'🥋':'🎾',title:w.type==='musc'?`Musculação — Dia ${w.dia}`:w.type==='jj'?'Jiu Jitsu':'Beach Tênis',detail:w.quality||''})),
+    ...data.runs.map(r=>({date:r.date,icon:'🏃',title:`Corrida ${r.dist}km`,detail:`${r.time||''}${r.pace?` · ${r.pace}min/km`:''}`})),
+    ...data.weight.map(w=>({date:w.date,icon:'⚖️',title:`Peso: ${w.v}kg`,detail:w.note||''})),
+  ].sort((a,b)=>b.date.localeCompare(a.date));
+
+  return h('div',{style:{...S.col,gap:14}},[
+    h('div',{key:'t',style:S.title},'HISTÓRICO'),
+    h('div',{key:'ws',style:{...S.card,...S.col}},[
+      h(Lbl,{key:'l',ch:'📈 Esta semana'}),
+      h('div',{key:'g',style:{display:'grid',gridTemplateColumns:'1fr 1fr',gap:8}},
+        ...[{l:'Treinos',v:wT,col:C.acc},{l:'km corridos',v:wK,col:C.blue},{l:'h sono/dia',v:wSA,col:C.purp},{l:'Dias hidratado',v:`${wW}/7`,col:C.grn}]
+        .map(({l,v,col},i)=>h('div',{key:i,style:{...S.cardSm,display:'flex',flexDirection:'column',alignItems:'center',gap:4}},[
+          h('div',{key:'v',style:{fontFamily:'Barlow Condensed',fontSize:38,fontWeight:900,color:col,lineHeight:1}},v),
+          h(Lbl,{key:'l',ch:l,style:{fontSize:9}}),
+        ]))
+      ),
+    ]),
+    h('div',{key:'al',style:S.card},[
+      h(Lbl,{key:'l',ch:'Todos os registros',style:{marginBottom:10}}),
+      all.length===0
+        ?h('div',{style:{color:C.mut,fontSize:12,textAlign:'center',padding:'20px 0'}},'Nenhum registro ainda. Comece a treinar! 💪')
+        :h('div',{style:{...S.col,gap:0}},...all.map((e,i)=>{const d=new Date(e.date+' ');return h('div',{key:i,style:{display:'flex',gap:12,alignItems:'flex-start',padding:'10px 0',borderBottom:`1px solid ${C.brd}`}},[
+          h('div',{key:'d',style:{minWidth:38,textAlign:'center'}},[
+            h('div',{key:'n',style:{fontFamily:'Barlow Condensed',fontWeight:700,fontSize:22,lineHeight:1}},d.getDate()),
+            h('div',{key:'m',style:{fontSize:9,color:C.mut}},MESES[d.getMonth()]),
+          ]),
+          h('div',{key:'c',style:{flex:1}},[
+            h('div',{key:'t',style:{fontSize:14,fontWeight:600}},`${e.icon} ${e.title}`),
+            e.detail&&h('div',{key:'d',style:{fontSize:11,color:C.mut,marginTop:2}},e.detail),
+          ]),
+        ]);})),
+    ]),
+  ]);
+}
+
+// ══════════════════════════════════════════════════════════════════════════
+// MAIN APP
+// ══════════════════════════════════════════════════════════════════════════
+function App(){
+  const[tab,setTab]=useState('home');
+  const[data,setData]=useState(()=>loadData()||initData());
+  const[toastMsg,setToastMsg]=useState('');
+  const[toastShow,setToastShow]=useState(false);
+  const timer=useRef(null);
+
+  const toast=useCallback(msg=>{setToastMsg(msg);setToastShow(true);clearTimeout(timer.current);timer.current=setTimeout(()=>setToastShow(false),2800);},[]);
+
+  useEffect(()=>{
+    if(!('Notification' in window))return;
+    if(Notification.permission==='default'){Notification.requestPermission().then(p=>{if(p==='granted')sched();});}
+    else if(Notification.permission==='granted')sched();
+    function sched(){
+      WATER_TIMES.forEach(t=>{const[hh,mm]=t.split(':').map(Number);const tgt=new Date();tgt.setHours(hh,mm,0,0);const diff=tgt-new Date();if(diff>0)setTimeout(()=>{const c=data.water[todayKey()]||0;if(c<8)new Notification('💧 Hidratação',{body:`${t} — ${c}/8 copos. Beba água!`});},diff);});
+      const st=new Date();st.setHours(21,30,0,0);const sd=st-new Date();if(sd>0)setTimeout(()=>new Notification('🌙 Hora de dormir',{body:'21:30 — Diminua as telas e prepare o corpo.'}),sd);
+    }
+  },[]);
+
+  const nav=[{k:'home',i:'🏠',l:'Início'},{k:'treino',i:'💪',l:'Treino'},{k:'peso',i:'⚖️',l:'Peso'},{k:'agua',i:'💧',l:'Água'},{k:'sono',i:'🌙',l:'Sono'},{k:'hist',i:'📊',l:'Histórico'}];
+  const sp={data,setData,toast};
+
+  return h('div',{style:S.app},[
+    h('div',{key:'screens',style:S.screens},
+      h('div',{key:'scr',style:{...S.screen,display:'flex'}},
+        tab==='home'?h(HomeScreen,{key:'h',...sp}):
+        tab==='treino'?h(TreinoScreen,{key:'t',...sp}):
+        tab==='peso'?h(PesoScreen,{key:'p',...sp}):
+        tab==='agua'?h(AguaScreen,{key:'a',...sp}):
+        tab==='sono'?h(SonoScreen,{key:'s',...sp}):
+        h(HistScreen,{key:'hi',data})
+      )
+    ),
+    h('nav',{key:'nav',style:S.nav},
+      ...nav.map(({k,i,l})=>h('button',{key:k,style:{...S.nav,flex:1,display:'flex',flexDirection:'column',alignItems:'center',gap:3,padding:'7px 2px',border:'none',background:tab===k?C.acc+'11':'transparent',cursor:'pointer',borderRadius:10},onClick:()=>setTab(k)},[
+        h('span',{key:'i',style:{fontSize:20,filter:tab===k?'none':'grayscale(1) opacity(0.45)',transform:tab===k?'scale(1.15)':'scale(1)',transition:'all .2s'}},i),
+        h('span',{key:'l',style:{fontSize:8,fontWeight:700,letterSpacing:'0.07em',color:tab===k?C.acc:C.mut,textTransform:'uppercase'}},l),
+      ]))
+    ),
+    h(Toast,{key:'toast',msg:toastMsg,show:toastShow}),
+  ]);
+}
+
+ReactDOM.createRoot(document.getElementById('root')).render(h(App));
+</script>
+</body>
+</html>
